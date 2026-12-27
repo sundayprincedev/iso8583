@@ -1,0 +1,118 @@
+package iso8583
+
+import "fmt"
+
+type Bitmap struct {
+	primary   uint64
+	secondary uint64
+}
+
+type Field int16
+
+type PartReturn struct {
+	part *uint64
+	mask uint64
+}
+
+func (b *Bitmap) Part(field Field) (*PartReturn, error) {
+	if b == nil {
+		return nil, fmt.Errorf("empty bitmap")
+	}
+
+	var part *uint64
+	var mask uint64
+
+	switch {
+	case field >= 2 && field <= 64:
+		part = &b.primary
+		mask = 1 << (64 - field)
+	case field >= 65 && field <= 128:
+		part = &b.secondary
+		mask = 1 << (128 - field)
+	default:
+		return nil, fmt.Errorf("invalid field entered %d", field)
+	}
+
+	return &PartReturn{part, mask}, nil
+}
+
+func (b *Bitmap) Set(field Field) error {
+	if b == nil {
+		return fmt.Errorf("empty bitmap")
+	}
+
+	partReturn, partErr := b.Part(field)
+	if partErr != nil {
+		return partErr
+	}
+
+	if field >= 65 && field <= 128 {
+		bitOneMask := uint64(1 << (64 - 1))
+		op := b.primary | bitOneMask
+		b.primary = op
+	}
+
+	op := *partReturn.part | partReturn.mask
+	*partReturn.part = op
+
+	return nil
+}
+
+func (b *Bitmap) Clear(field Field) error {
+	if b == nil {
+		return fmt.Errorf("empty bitmap")
+	}
+
+	partReturn, partErr := b.Part(field)
+	if partErr != nil {
+		return partErr
+	}
+
+	op := *partReturn.part &^ partReturn.mask
+	*partReturn.part = op
+
+	if field >= 65 && field <= 128 && b.secondary == 0 {
+		bitOneMask := uint64(1 << (64 - 1))
+		op := b.primary &^ bitOneMask
+		b.primary = op
+	}
+
+	return nil
+}
+
+func (b *Bitmap) Has(field Field) (bool, error) {
+	if b == nil {
+		return false, fmt.Errorf("empty bitmap")
+	}
+
+	partReturn, partErr := b.Part(field)
+	if partErr != nil {
+		return false, partErr
+	}
+
+	op := *partReturn.part & partReturn.mask
+
+	return op == partReturn.mask, nil
+}
+
+func (b *Bitmap) Fields() ([]Field, error) {
+	if b == nil {
+		return nil, fmt.Errorf("empty bitmap")
+	}
+
+	var validFields []Field
+
+	for i := 2; i <= 128; i++ {
+		has, hasErr := b.Has(Field(i))
+
+		if hasErr != nil {
+			return nil, hasErr
+		}
+
+		if has {
+			validFields = append(validFields, Field(i))
+		}
+	}
+
+	return validFields, nil
+}
