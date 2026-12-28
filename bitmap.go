@@ -1,6 +1,9 @@
 package iso8583
 
-import "fmt"
+import (
+	"encoding/binary"
+	"fmt"
+)
 
 type Bitmap struct {
 	primary   uint64
@@ -115,4 +118,29 @@ func (b *Bitmap) Fields() ([]Field, error) {
 	}
 
 	return validFields, nil
+}
+
+func ByteToBitmap(inbound []byte) (*Bitmap, error) {
+	const mtiLen = 2
+	if len(inbound) < mtiLen+8 {
+		return nil, fmt.Errorf("inbound too short for bitmap: got %d bytes", len(inbound))
+	}
+
+	primary := binary.BigEndian.Uint64(inbound[mtiLen : mtiLen+8])
+
+	var secondary uint64
+	hasSecondary := (primary & (uint64(1) << 63)) != 0
+	if hasSecondary {
+		if len(inbound) < mtiLen+16 {
+			return nil, fmt.Errorf("inbound too short for secondary bitmap: got %d bytes", len(inbound))
+		}
+		secondary = binary.BigEndian.Uint64(inbound[mtiLen+8 : mtiLen+16])
+	}
+
+	bitmap := Bitmap{
+		primary:   primary,
+		secondary: secondary,
+	}
+
+	return &bitmap, nil
 }

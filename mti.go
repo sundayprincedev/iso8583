@@ -242,3 +242,40 @@ func (m *MTI) RequestResponse() (ApprovedResponseMTI, error) {
 func buildMTIString(m *MTI) string {
 	return string(m.Version) + string(m.Class) + string(m.Function) + string(m.Origin)
 }
+
+func MTIFromInbound(inbound []byte) (*MTI, error) {
+	if len(inbound) < 2 {
+		return nil, fmt.Errorf("invalid inbound")
+	}
+
+	var digits [4]byte
+
+	for i := 0; i < 2; i++ {
+		leftdigit := inbound[i] >> 4
+		rightdigit := inbound[i] & 0x0f
+		if leftdigit > 9 || rightdigit > 9 {
+			return nil, fmt.Errorf("invalid BCD digit in MTI byte %d: 0x%02x", i, inbound[i])
+		}
+		digits[i*2] = '0' + leftdigit
+		digits[i*2+1] = '0' + rightdigit
+	}
+
+	mti := MTI{
+		Version:  Version(digits[0:1]),
+		Class:    Class(digits[1:2]),
+		Function: Function(digits[2:3]),
+		Origin:   Origin(digits[3:4]),
+	}
+	if err := mti.Validate(); err != nil {
+		return nil, err
+	}
+
+	return &mti, nil
+}
+
+func (m *MTI) GetMTIMeaning() ApprovedInboundMTI {
+	if m == nil {
+		return ""
+	}
+	return ApprovedInboundMTI(buildMTIString(m))
+}

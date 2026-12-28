@@ -1,6 +1,7 @@
 package iso8583
 
 import (
+	"encoding/binary"
 	"reflect"
 	"strings"
 	"testing"
@@ -443,6 +444,88 @@ func TestBitwise_Fields(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("Fields() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestByteToBitmap(t *testing.T) {
+	makeFrame := func(mti [2]byte, primary uint64, secondary *uint64) []byte {
+		size := 2 + 8
+		if secondary != nil {
+			size += 8
+		}
+		buf := make([]byte, size)
+		copy(buf[0:2], mti[:])
+		binary.BigEndian.PutUint64(buf[2:10], primary)
+		if secondary != nil {
+			binary.BigEndian.PutUint64(buf[10:18], *secondary)
+		}
+		return buf
+	}
+
+	secVal := uint64(0x0000000000000050)
+
+	tests := []struct {
+		name      string
+		inbound   []byte
+		wantPrim  uint64
+		wantSec   uint64
+		wantError bool
+	}{
+		{
+			name:      "too short for primary bitmap",
+			inbound:   []byte{0x04, 0x01, 0xF2, 0x3C, 0x00, 0x00, 0x08, 0xC0, 0x80},
+			wantError: true,
+		},
+		{
+			name:      "primary only exact boundary",
+			inbound:   makeFrame([2]byte{0x04, 0x01}, 0x723C000008C08000, nil),
+			wantPrim:  0x723C000008C08000,
+			wantSec:   0,
+			wantError: false,
+		},
+		{
+			name:      "secondary flag set but truncated",
+			inbound:   makeFrame([2]byte{0x04, 0x01}, 0xF23C000008C08000, nil),
+			wantError: true,
+		},
+		{
+			name:      "primary and secondary exact boundary",
+			inbound:   makeFrame([2]byte{0x04, 0x01}, 0xF23C000008C08000, &secVal),
+			wantPrim:  0xF23C000008C08000,
+			wantSec:   secVal,
+			wantError: false,
+		},
+		{
+			name: "trailing field bytes do not break bitmap decode",
+			inbound: append(
+				makeFrame([2]byte{0x04, 0x01}, 0xF23C000008C08000, &secVal),
+				0x16, 0x41, 0x11, 0x11,
+			),
+			wantPrim:  0xF23C000008C08000,
+			wantSec:   secVal,
+			wantError: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ByteToBitmap(tc.inbound)
+			if tc.wantError {
+				if err == nil {
+					t.Fatalf("expected error, got bitmap %+v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got.primary != tc.wantPrim {
+				t.Fatalf("primary = 0x%016x, want 0x%016x", got.primary, tc.wantPrim)
+			}
+			if got.secondary != tc.wantSec {
+				t.Fatalf("secondary = 0x%016x, want 0x%016x", got.secondary, tc.wantSec)
 			}
 		})
 	}

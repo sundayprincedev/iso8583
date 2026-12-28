@@ -170,3 +170,86 @@ func TestMTI_RequestResponse(t *testing.T) {
 		})
 	}
 }
+
+func TestMTIFromInbound(t *testing.T) {
+	tests := []struct {
+		name      string
+		inbound   []byte
+		want      MTI
+		wantError bool
+	}{
+		{
+			name:    "valid reversal repeat 0401",
+			inbound: []byte{0x04, 0x01, 0xF2, 0x3C},
+			want: MTI{
+				Version:  Version1987,
+				Class:    ClassReversal,
+				Function: FunctionRequest,
+				Origin:   OriginAcquirerRepeat,
+			},
+		},
+		{
+			name:    "valid reversal advice 0420",
+			inbound: []byte{0x04, 0x20},
+			want: MTI{
+				Version:  Version1987,
+				Class:    ClassReversal,
+				Function: FunctionAdvice,
+				Origin:   OriginAcquirer,
+			},
+		},
+		{
+			name:    "valid financial request 0200",
+			inbound: []byte{0x02, 0x00},
+			want: MTI{
+				Version:  Version1987,
+				Class:    ClassFinancial,
+				Function: FunctionRequest,
+				Origin:   OriginAcquirer,
+			},
+		},
+		{
+			name:      "empty input",
+			inbound:   []byte{},
+			wantError: true,
+		},
+		{
+			name:      "truncated single byte",
+			inbound:   []byte{0x04},
+			wantError: true,
+		},
+		{
+			name:      "invalid high nibble hex digit",
+			inbound:   []byte{0xA0, 0x00},
+			wantError: true,
+		},
+		{
+			name:      "invalid low nibble hex digit",
+			inbound:   []byte{0x04, 0x0F},
+			wantError: true,
+		},
+		{
+			name:      "unsupported MTI combination",
+			inbound:   []byte{0x03, 0x00},
+			wantError: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := MTIFromInbound(tc.inbound)
+			if tc.wantError {
+				if err == nil {
+					t.Fatalf("expected error, got %+v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if *got != tc.want {
+				t.Fatalf("got %+v, want %+v", *got, tc.want)
+			}
+		})
+	}
+}
