@@ -120,6 +120,15 @@ func (b *Bitmap) Fields() ([]Field, error) {
 	return validFields, nil
 }
 
+func (b *Bitmap) HasBitmaps() (bool, bool) {
+	if b == nil || b.primary == 0 {
+		return false, false
+	}
+	const secondaryIndicator = uint64(1) << 63
+	hasSecondary := b.secondary != 0 || (b.primary&secondaryIndicator) != 0
+	return true, hasSecondary
+}
+
 func ByteToBitmap(inbound []byte) (*Bitmap, error) {
 	const mtiLen = 2
 	if len(inbound) < mtiLen+8 {
