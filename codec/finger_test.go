@@ -2,6 +2,7 @@ package codec
 
 import (
 	"bytes"
+	"maps"
 	"strings"
 	"testing"
 
@@ -32,17 +33,32 @@ func TestReaderFinger(t *testing.T) {
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00,
 	}
 
+	wantFull109 := map[iso8583.Field]string{
+		2:  "4111111111111111",
+		3:  "000000",
+		4:  "000000500000",
+		7:  "1228103734",
+		11: "000123",
+		12: "113734",
+		13: "1228",
+		14: "2912",
+		37: "636210000123",
+		41: "LAG00042",
+		42: "MERCHANT0000001",
+		49: "0566",
+		90: "010000012212281037000000012345600000000000",
+	}
+
 	tests := []struct {
 		name       string
 		dump       []byte
 		wantErr    string
-		wantCount  int
-		wantField4 string
+		wantFields map[iso8583.Field]string
 	}{
 		{
-			name:      "Full, 109 bytes",
-			dump:      full109,
-			wantCount: 13,
+			name:       "Full, 109 bytes",
+			dump:       full109,
+			wantFields: wantFull109,
 		},
 		{
 			name:    "Old, 36 bytes",
@@ -55,9 +71,11 @@ func TestReaderFinger(t *testing.T) {
 			wantErr: "extra nibbles found",
 		},
 		{
-			name:       "Empty second row",
-			dump:       emptySecondRow,
-			wantField4: "000000500000",
+			name: "Empty second row",
+			dump: emptySecondRow,
+			wantFields: map[iso8583.Field]string{
+				4: "₦5,000",
+			},
 		},
 	}
 
@@ -79,18 +97,22 @@ func TestReaderFinger(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			if tc.wantCount > 0 && len(got) != tc.wantCount {
-				t.Fatalf("expected %d fields, got %d (%v)", tc.wantCount, len(got), got)
+			if tc.name == "Full, 109 bytes" && len(got) != len(tc.wantFields) {
+				t.Fatalf("field count = %d, want %d (%v)", len(got), len(tc.wantFields), got)
 			}
 
-			if tc.wantField4 != "" {
-				val, ok := got[iso8583.Field(4)]
+			for field, wantVal := range tc.wantFields {
+				gotVal, ok := got[field]
 				if !ok {
-					t.Fatalf("expected field 4 in result, got %v", got)
+					t.Fatalf("missing field %d in result %v", field, got)
 				}
-				if val != tc.wantField4 {
-					t.Fatalf("field 4 = %q, want %q", val, tc.wantField4)
+				if gotVal != wantVal {
+					t.Fatalf("field %d = %q, want %q", field, gotVal, wantVal)
 				}
+			}
+
+			if tc.name == "Full, 109 bytes" && !maps.Equal(got, tc.wantFields) {
+				t.Fatalf("unexpected field map: got %v, want %v", got, tc.wantFields)
 			}
 		})
 	}
