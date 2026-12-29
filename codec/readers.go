@@ -180,12 +180,3 @@ func buildFromItems(items []string, capacity int) string {
 func isAlphaNumericASCII(b byte) bool {
 	return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
 }
-
-func isSymbol(b byte) bool {
-	switch b {
-	case ' ', '-', '/', '.', ',', ':', ';', '_', '(', ')', '+', '*', '&', '%', '$', '#', '@', '!', '?':
-		return true
-	default:
-		return false
-	}
-}
