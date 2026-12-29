@@ -1,8 +1,6 @@
 package codec
 
 import (
-	"fmt"
-
 	"github.com/sundayprincedev/iso8583"
 )
 
@@ -141,53 +139,4 @@ var FieldToCode = map[iso8583.Field]CodeName{
 	FieldPINBlock:            CodeB64,
 	FieldMAC:                 CodeB64,
 	FieldOriginalDataElement: CodeN42,
-}
-
-func FieldToBytes(field iso8583.Field, count int16) (int16, error) {
-	fieldCode, ok := FieldToCode[field]
-	if !ok {
-		return 0, fmt.Errorf("invalid field")
-	}
-	fieldCodeInfo, ok := CodeToFieldInfo[fieldCode]
-	if !ok {
-		return 0, fmt.Errorf("code info not found")
-	}
-	if count < 0 || FieldLengthNumber(count) > fieldCodeInfo.FieldLengthNumber {
-		return 0, fmt.Errorf("count %d exceeds max %d for field %v", count, fieldCodeInfo.FieldLengthNumber, field)
-	}
-	if fieldCodeInfo.FieldLengthType == DynamicFieldLength && count <= 0 {
-		return 0, fmt.Errorf("dynamic field %v requires positive count, got %d", field, count)
-	}
-
-	var bytes int16
-	fieldType := fieldCodeInfo.FieldType
-	switch fieldType {
-	case Digits:
-		var length int16
-		if fieldCodeInfo.FieldLengthType == StaticFieldLength && fieldCodeInfo.FieldLengthNumberType == "" {
-			length = int16(fieldCodeInfo.FieldLengthNumber)
-		} else if fieldCodeInfo.FieldLengthType == DynamicFieldLength &&
-			(fieldCodeInfo.FieldLengthNumberType == LLVar || fieldCodeInfo.FieldLengthNumberType == LLLVar) {
-			length = count
-		} else {
-			return 0, fmt.Errorf("unsupported digits length config for field %v", field)
-		}
-
-		bytes = (length + 1) / 2
-	case Text, TextAndSymbols:
-		if fieldCodeInfo.FieldLengthType == StaticFieldLength {
-			bytes = int16(fieldCodeInfo.FieldLengthNumber)
-		} else {
-			bytes = count
-		}
-	case RawBits:
-		if fieldCodeInfo.FieldLengthNumber%8 != 0 {
-			return 0, fmt.Errorf("invalid bit length %d", fieldCodeInfo.FieldLengthNumber)
-		}
-		bytes = int16(fieldCodeInfo.FieldLengthNumber / 8)
-	default:
-		return 0, fmt.Errorf("unknown field type %q", fieldCodeInfo.FieldType)
-	}
-
-	return bytes, nil
 }

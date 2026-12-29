@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/sundayprincedev/iso8583"
+	"github.com/sundayprincedev/iso8583/codec"
 )
 
 type InboundMessage []byte
@@ -45,4 +46,11 @@ func main() {
 	}
 
 	fmt.Println("Fields Present: ", fields)
+
+	testData := []byte{
+		0x4C, 0x41, 0x47, 0x30, 0x30, 0x30, 0x34, 0x32,
+	}
+
+	rs, re := codec.BytesToValue(41, 0, testData)
+	fmt.Println(rs, re)
 }
