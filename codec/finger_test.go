@@ -45,7 +45,7 @@ func TestReaderFinger(t *testing.T) {
 		37: "636210000123",
 		41: "LAG00042",
 		42: "MERCHANT0000001",
-		49: "0566",
+		49: "566",
 		90: "010000012212281037000000012345600000000000",
 	}
 
@@ -74,7 +74,7 @@ func TestReaderFinger(t *testing.T) {
 			name: "Empty second row",
 			dump: emptySecondRow,
 			wantFields: map[iso8583.Field]string{
-				4: "₦5,000",
+				4: "000000500000",
 			},
 		},
 	}

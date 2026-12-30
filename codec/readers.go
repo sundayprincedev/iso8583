@@ -160,7 +160,11 @@ func BytesToValue(field iso8583.Field, count int16, bytes []byte) (string, error
 		}
 		returnString = buildFromItems(items, byteLength)
 	case RawBits:
-		return "", fmt.Errorf("use as is")
+		if flengthtype == StaticFieldLength && count != 0 {
+			return "", fmt.Errorf("invalid count")
+		}
+		returnString = string(bytes)
+		return returnString, nil
 	default:
 		return "", fmt.Errorf("unknown field type %q", fieldCodeInfo.FieldType)
 	}

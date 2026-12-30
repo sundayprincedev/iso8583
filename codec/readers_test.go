@@ -226,3 +226,49 @@ func TestBytesToValue_TextAndANS(t *testing.T) {
 		})
 	}
 }
+
+func TestBytesToValue_RawBits(t *testing.T) {
+	pinBytes := []byte{0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0}
+
+	tests := []struct {
+		name    string
+		field   iso8583.Field
+		count   int16
+		bytes   []byte
+		want    string
+		wantErr bool
+	}{
+		{
+			name:  "raw bits 8 bytes unchanged",
+			field: FieldPINBlock,
+			count: 0,
+			bytes: pinBytes,
+			want:  string(pinBytes),
+		},
+		{
+			name:    "raw bits 7 bytes refused",
+			field:   FieldPINBlock,
+			count:   0,
+			bytes:   pinBytes[:7],
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := BytesToValue(tc.field, tc.count, tc.bytes)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("%s: expected error", tc.name)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("%s: unexpected error: %v", tc.name, err)
+			}
+			if got != tc.want {
+				t.Fatalf("%s: mismatch", tc.name)
+			}
+		})
+	}
+}
