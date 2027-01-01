@@ -1,6 +1,7 @@
 package iso8583
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -249,6 +250,74 @@ func TestMTIFromInbound(t *testing.T) {
 			}
 			if *got != tc.want {
 				t.Fatalf("got %+v, want %+v", *got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMTIToByte(t *testing.T) {
+	tests := []struct {
+		name    string
+		mti     *MTI
+		want    []byte
+		wantErr bool
+	}{
+		{
+			name: "reversal response 0410",
+			mti: &MTI{
+				Version:  "0",
+				Class:    "4",
+				Function: "1",
+				Origin:   "0",
+			},
+			want: []byte{0x04, 0x10},
+		},
+		{
+			name: "reversal repeat request 0401",
+			mti: &MTI{
+				Version:  "0",
+				Class:    "4",
+				Function: "0",
+				Origin:   "1",
+			},
+			want: []byte{0x04, 0x01},
+		},
+		{
+			name: "short mti 041 rejected",
+			mti: &MTI{
+				Version:  "0",
+				Class:    "4",
+				Function: "1",
+				Origin:   "",
+			},
+			wantErr: true,
+		},
+		{
+			name: "non-digit mti 04A0 rejected",
+			mti: &MTI{
+				Version:  "0",
+				Class:    "4",
+				Function: "A",
+				Origin:   "0",
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := MTIToByte(tc.mti)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("MTIToByte(%+v) = %x, want error", tc.mti, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("MTIToByte(%+v) unexpected error: %v", tc.mti, err)
+			}
+			if !bytes.Equal(got, tc.want) {
+				t.Fatalf("MTIToByte(%+v) = %x, want %x", tc.mti, got, tc.want)
 			}
 		})
 	}

@@ -117,3 +117,155 @@ func TestReaderFinger(t *testing.T) {
 		})
 	}
 }
+
+func TestBitmapToByte_FieldsAndSubset(t *testing.T) {
+	t.Run("fields 3 and 4", func(t *testing.T) {
+		b := iso8583.NewBitmap()
+		if err := b.Set(FieldProcessingCode); err != nil {
+			t.Fatalf("set field 3: %v", err)
+		}
+		if err := b.Set(FieldAmount); err != nil {
+			t.Fatalf("set field 4: %v", err)
+		}
+
+		got, err := iso8583.BitmapToByte(b)
+		if err != nil {
+			t.Fatalf("BitmapToByte failed: %v", err)
+		}
+
+		want := []byte{0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("13-field subset", func(t *testing.T) {
+		fields := []iso8583.Field{
+			FieldPAN,
+			FieldProcessingCode,
+			FieldAmount,
+			FieldTransmissionDate,
+			FieldSTAN,
+			FieldLocalTime,
+			FieldLocalDate,
+			FieldExpiryDate,
+			FieldRRN,
+			FieldTerminalID,
+			FieldMerchantID,
+			FieldCurrencyCode,
+			FieldOriginalDataElement,
+		}
+
+		b := iso8583.NewBitmap()
+		for _, f := range fields {
+			if err := b.Set(f); err != nil {
+				t.Fatalf("set field %d: %v", f, err)
+			}
+		}
+
+		got, err := iso8583.BitmapToByte(b)
+		if err != nil {
+			t.Fatalf("BitmapToByte failed: %v", err)
+		}
+
+		want := []byte{
+			0xF2, 0x3C, 0x00, 0x00, 0x08, 0xC0, 0x80, 0x00,
+			0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00,
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("got %x, want %x", got, want)
+		}
+	})
+}
+
+func TestISOBuilder_109RoundTrip(t *testing.T) {
+	var raw109 []byte
+	raw109 = []byte{
+		0x04, 0x01, 0xF2, 0x3C, 0x00, 0x00, 0x08, 0xC0, 0x80, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00,
+		0x00, 0x00, 0x16, 0x41, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x50, 0x00, 0x00, 0x12, 0x28, 0x10, 0x37, 0x34, 0x00, 0x01, 0x23, 0x11, 0x37, 0x34, 0x12,
+		0x28, 0x29, 0x12, 0x36, 0x33, 0x36, 0x32, 0x31, 0x30, 0x30, 0x30, 0x30, 0x31, 0x32, 0x33, 0x4C,
+		0x41, 0x47, 0x30, 0x30, 0x30, 0x34, 0x32, 0x4D, 0x45, 0x52, 0x43, 0x48, 0x41, 0x4E, 0x54, 0x30,
+		0x30, 0x30, 0x30, 0x30, 0x30, 0x31, 0x05, 0x66, 0x01, 0x00, 0x00, 0x01, 0x22, 0x12, 0x28, 0x10,
+		0x37, 0x00, 0x00, 0x00, 0x01, 0x23, 0x45, 0x60, 0x00, 0x00, 0x00, 0x00, 0x00,
+	}
+	if len(raw109) != 109 {
+		t.Fatalf("invalid 109-byte fixture length: got %d", len(raw109))
+	}
+
+	mti, err := iso8583.MTIFromInbound(raw109[:2])
+	if err != nil {
+		t.Fatalf("MTIFromInbound failed: %v", err)
+	}
+
+	parsed, err := ReaderFinger(raw109)
+	if err != nil {
+		t.Fatalf("ReaderFinger failed: %v", err)
+	}
+
+	rebuilt, err := ISOBuilder(mti, parsed)
+	if err != nil {
+		t.Fatalf("ISOBuilder failed: %v", err)
+	}
+
+	if !bytes.Equal(rebuilt, raw109) {
+		t.Fatalf("round-trip mismatch: got %x, want %x", rebuilt, raw109)
+	}
+}
+
+func TestISOBuilder_0410WithField39ReadsBack14Fields(t *testing.T) {
+	fvmap := FingerResultType{
+		FieldPAN:                 "4111111111111111",
+		FieldProcessingCode:      "000000",
+		FieldAmount:              "000000001000",
+		FieldTransmissionDate:    "0101110300",
+		FieldSTAN:                "000001",
+		FieldLocalTime:           "110300",
+		FieldLocalDate:           "0101",
+		FieldExpiryDate:          "2812",
+		FieldRRN:                 "000000000001",
+		FieldResponseCode:        "00",
+		FieldTerminalID:          "TERM0001",
+		FieldMerchantID:          "MERCH0000000001",
+		FieldCurrencyCode:        "566",
+		FieldOriginalDataElement: "020000000101011103000000000000000000000000",
+	}
+
+	mti0410 := &iso8583.MTI{
+		Version:  iso8583.Version1987,
+		Class:    iso8583.ClassReversal,
+		Function: iso8583.FunctionResponse,
+		Origin:   iso8583.OriginAcquirer,
+	}
+
+	built, err := ISOBuilder(mti0410, fvmap)
+	if err != nil {
+		t.Fatalf("ISOBuilder failed: %v", err)
+	}
+
+	if !bytes.Equal(built[:2], []byte{0x04, 0x10}) {
+		t.Fatalf("got MTI bytes %x, want 0410", built[:2])
+	}
+
+	gotFields, err := ReaderFinger(built)
+	if err != nil {
+		t.Fatalf("ReaderFinger failed: %v", err)
+	}
+
+	if !maps.Equal(gotFields, fvmap) {
+		t.Fatalf("fields mismatch: got %v, want %v", gotFields, fvmap)
+	}
+}
+
+func TestISOBuilder_EmptyMapReturnsError(t *testing.T) {
+	mti := &iso8583.MTI{
+		Version:  iso8583.Version1987,
+		Class:    iso8583.ClassReversal,
+		Function: iso8583.FunctionResponse,
+		Origin:   iso8583.OriginAcquirer,
+	}
+
+	if _, err := ISOBuilder(mti, FingerResultType{}); err == nil {
+		t.Fatal("expected error for empty map, got nil")
+	}
+}

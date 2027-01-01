@@ -2,6 +2,7 @@ package codec
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/sundayprincedev/iso8583"
 )
@@ -107,4 +108,55 @@ func ReaderFinger(dump []byte) (FingerResultType, error) {
 	}
 
 	return fieldToString, nil
+}
+
+func ISOBuilder(mti *iso8583.MTI, fvmap FingerResultType) ([]byte, error) {
+	var totalDump []byte
+
+	if mti == nil {
+		return nil, fmt.Errorf("incomplete tools needed for build")
+	}
+	if len(fvmap) == 0 {
+		return nil, fmt.Errorf("empty map")
+	}
+
+	getMTIByte, getMTIByteErr := iso8583.MTIToByte(mti)
+	if getMTIByteErr != nil {
+		return nil, getMTIByteErr
+	}
+	if len(getMTIByte) != 2 {
+		return nil, fmt.Errorf("invalid length of mti bytes")
+	}
+	totalDump = append(totalDump, getMTIByte...)
+
+	b := iso8583.NewBitmap()
+
+	keys := make([]iso8583.Field, 0, len(fvmap))
+
+	for k := range fvmap {
+		if bErr := b.Set(k); bErr != nil {
+			return nil, bErr
+		}
+		keys = append(keys, k)
+	}
+	bitmapBytes, bitmapBytesErr := iso8583.BitmapToByte(b)
+	if bitmapBytesErr != nil {
+		return nil, bitmapBytesErr
+	}
+	totalDump = append(totalDump, bitmapBytes...)
+	slices.Sort(keys)
+
+	for _, k := range keys {
+		v, ok := fvmap[k]
+		if !ok {
+			return nil, fmt.Errorf("invalid field in map")
+		}
+		fieldByte, fieldByteErr := ValueToBytes(k, v)
+		if fieldByteErr != nil {
+			return nil, fieldByteErr
+		}
+		totalDump = append(totalDump, fieldByte...)
+	}
+
+	return totalDump, nil
 }

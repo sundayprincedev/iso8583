@@ -184,3 +184,119 @@ func buildFromItems(items []string, capacity int) string {
 func isAlphaNumericASCII(b byte) bool {
 	return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
 }
+
+func ValueToBytes(f iso8583.Field, v string) ([]byte, error) {
+	if v == "" {
+		return nil, fmt.Errorf("empty value")
+	}
+
+	ftc, ftcOk := FieldToCode[f]
+	if !ftcOk {
+		return nil, fmt.Errorf("invalid field")
+	}
+
+	fInfo, fInfoOk := CodeToFieldInfo[ftc]
+	if !fInfoOk {
+		return nil, fmt.Errorf("field info not found")
+	}
+
+	if err := validateValueLength(f, fInfo, len(v)); err != nil {
+		return nil, err
+	}
+
+	ftype := fInfo.FieldType
+	var count int16
+	fieldBytes := make([]byte, 0)
+	switch ftype {
+	case Digits:
+		if fInfo.FieldLengthType == DynamicFieldLength && fInfo.FieldLengthNumberType == LLLVar {
+			stringLength := len(v)
+			count = int16(stringLength)
+			if count < 0 || count > 99 {
+				return nil, fmt.Errorf("LLVar length out of range: %d", count)
+			}
+			bcdLen := byte((count/10)<<4 | (count % 10))
+			fieldBytes = append(fieldBytes, 0x00, bcdLen)
+			count = 0
+		} else if fInfo.FieldLengthType == DynamicFieldLength && fInfo.FieldLengthNumberType == LLVar {
+			stringLength := len(v)
+			count = int16(stringLength)
+			if count < 0 || count > 99 {
+				return nil, fmt.Errorf("LLVar length out of range: %d", count)
+			}
+			bcdLen := byte((count/10)<<4 | (count % 10))
+			fieldBytes = append(fieldBytes, bcdLen)
+			count = 0
+		}
+		s := v
+		if len(s)%2 != 0 {
+			s = "0" + s
+		}
+
+		for i := 0; i < len(s); i += 2 {
+			ch, ch2 := s[i], s[i+1]
+			if ch < '0' || ch > '9' {
+				return nil, fmt.Errorf("invalid digit %q at index %d", ch, i)
+			}
+			if ch2 < '0' || ch2 > '9' {
+				return nil, fmt.Errorf("invalid digit %q at index %d", ch2, i+1)
+			}
+			fieldBytes = append(fieldBytes, ((ch-'0')<<4)|(ch2-'0'))
+		}
+	case Text:
+		for i := 0; i < len(v); i++ {
+			ch := v[i]
+			isValidText := isAlphaNumericASCII(ch)
+			if !isValidText {
+				return nil, fmt.Errorf("invalid text string")
+			}
+			fieldBytes = append(fieldBytes, ch)
+		}
+	case TextAndSymbols:
+		for i := 0; i < len(v); i++ {
+			ch := v[i]
+			if ch < ' ' || ch > '~' {
+				return nil, fmt.Errorf("invalid ans byte 0x%X at index %d", ch, i)
+			}
+			fieldBytes = append(fieldBytes, ch)
+		}
+	case RawBits:
+		for i := 0; i < len(v); i++ {
+			ch := v[i]
+			fieldBytes = append(fieldBytes, ch)
+		}
+	default:
+		return nil, fmt.Errorf("unsupported field type %v for field %d", ftype, f)
+	}
+
+	return fieldBytes, nil
+}
+
+func validateValueLength(f iso8583.Field, fInfo FieldInfo, valueLen int) error {
+	maxLen := int(fInfo.FieldLengthNumber)
+	if maxLen <= 0 {
+		return fmt.Errorf("invalid configured length %d for field %d", maxLen, f)
+	}
+
+	if fInfo.FieldType == RawBits {
+		if maxLen%8 != 0 {
+			return fmt.Errorf("field %d bit length %d is not byte-aligned", f, maxLen)
+		}
+		maxLen /= 8
+	}
+
+	switch fInfo.FieldLengthType {
+	case StaticFieldLength:
+		if valueLen != maxLen {
+			return fmt.Errorf("field %d static length mismatch: got %d, want %d", f, valueLen, maxLen)
+		}
+	case DynamicFieldLength:
+		if valueLen > maxLen {
+			return fmt.Errorf("field %d exceeds max length: got %d, max %d", f, valueLen, maxLen)
+		}
+	default:
+		return fmt.Errorf("unsupported length type %v for field %d", fInfo.FieldLengthType, f)
+	}
+
+	return nil
+}

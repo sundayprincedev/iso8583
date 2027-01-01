@@ -195,6 +195,19 @@ var AuthorizedRequestToResponse AuthorizedRequestToResponseType = AuthorizedRequ
 	MTI0821: MTI0830,
 }
 
+func (m *MTI) ValidateFormat() error {
+	if m == nil {
+		return fmt.Errorf("empty mti")
+	}
+	parts := [4]string{string(m.Version), string(m.Class), string(m.Function), string(m.Origin)}
+	for i, p := range parts {
+		if len(p) != 1 || p[0] < '0' || p[0] > '9' {
+			return fmt.Errorf("invalid mti digit at position %d: %q", i, p)
+		}
+	}
+	return nil
+}
+
 func (m *MTI) Validate() error {
 	if m == nil {
 		return fmt.Errorf("empty mti")
@@ -278,4 +291,30 @@ func (m *MTI) GetMTIMeaning() ApprovedInboundMTI {
 		return ""
 	}
 	return ApprovedInboundMTI(buildMTIString(m))
+}
+
+func MTIToByte(m *MTI) ([]byte, error) {
+	if m == nil {
+		return nil, fmt.Errorf("empty mti")
+	}
+
+	if validErr := m.ValidateFormat(); validErr != nil {
+		return nil, validErr
+	}
+
+	var mtiByte []byte
+
+	ch1 := m.Version[0] - '0'
+	ch2 := m.Class[0] - '0'
+	ch3 := m.Function[0] - '0'
+	ch4 := m.Origin[0] - '0'
+
+	left1 := ch1 << 4
+	pair1 := left1 | ch2
+	left2 := ch3 << 4
+	pair2 := left2 | ch4
+
+	mtiByte = append(mtiByte, pair1, pair2)
+
+	return mtiByte, nil
 }

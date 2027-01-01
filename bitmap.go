@@ -120,6 +120,13 @@ func (b *Bitmap) Fields() ([]Field, error) {
 	return validFields, nil
 }
 
+func NewBitmap() *Bitmap {
+	return &Bitmap{
+		primary:   0,
+		secondary: 0,
+	}
+}
+
 func (b *Bitmap) HasBitmaps() (bool, bool) {
 	if b == nil || b.primary == 0 {
 		return false, false
@@ -152,4 +159,30 @@ func ByteToBitmap(inbound []byte) (*Bitmap, error) {
 	}
 
 	return &bitmap, nil
+}
+
+func BitmapToByte(b *Bitmap) ([]byte, error) {
+	var bitmapByte []byte
+	if b == nil {
+		return nil, fmt.Errorf("empty bitmap")
+	}
+
+	primary := b.primary
+	secondary := b.secondary
+
+	if (primary&(uint64(1)<<63)) != 0 && secondary == 0 {
+		return nil, fmt.Errorf("secondary bitmap required when primary bit 1 is set")
+	}
+
+	var primBuf [8]byte
+	binary.BigEndian.PutUint64(primBuf[:], primary)
+	bitmapByte = append(bitmapByte, primBuf[:]...)
+
+	if (primary & (uint64(1) << 63)) != 0 {
+		var secBuf [8]byte
+		binary.BigEndian.PutUint64(secBuf[:], secondary)
+		bitmapByte = append(bitmapByte, secBuf[:]...)
+	}
+
+	return bitmapByte, nil
 }
